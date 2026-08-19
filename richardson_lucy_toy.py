@@ -140,6 +140,7 @@ N_REPLICATES = 50_000
 RNG_SEED = 0
 
 OUTPUT_DIR = Path(__file__).parent / "figures"
+FIGURE_DPI = 300  # high enough to stay crisp when enlarged in slides.pdf
 
 EPS = 1e-12  # guards against divide-by-zero / log(0) at the grid edge
 
@@ -303,13 +304,14 @@ def plot_mixing_matrix(out_dir: Path):
     fig.suptitle("Toy mixing model: H[i,j] = response_fractions[i,j] × exposure[j]")
     fig.tight_layout()
     path = out_dir / "0_mixing_matrix.png"
-    fig.savefig(path, dpi=150)
+    fig.savefig(path, dpi=FIGURE_DPI)
     plt.close(fig)
     print(f"saved {path}")
 
 
 def plot_trajectories(case_name: str, x_star: np.ndarray, d_batch: np.ndarray,
-                       traj_batch: np.ndarray, direct_batch: np.ndarray, out_dir: Path):
+                       traj_batch: np.ndarray, direct_batch: np.ndarray, out_dir: Path,
+                       ncols: int = 3, filename_suffix: str = ""):
     """Small multiples: one subplot per independent noisy draw, each showing
     THAT draw's own exact likelihood surface (not a shared mean-data
     surface), its own RL path, its own final estimate, and its own naive
@@ -318,6 +320,8 @@ def plot_trajectories(case_name: str, x_star: np.ndarray, d_batch: np.ndarray,
     different draw to draw.
 
     d_batch: (N, 2). traj_batch: (n_iter+1, N, 2). direct_batch: (N, 2).
+    ncols/filename_suffix let a caller build a smaller variant (e.g. a
+    2x2 slide asset) without overwriting the primary reference figure.
     """
     n_draws = d_batch.shape[0]
     n_iter = traj_batch.shape[0] - 1
@@ -337,7 +341,6 @@ def plot_trajectories(case_name: str, x_star: np.ndarray, d_batch: np.ndarray,
     X1, X2 = make_grid(x_star, x2_range=(x2_lo, x2_hi))
     x1_lo, x1_hi = X1.min(), X1.max()
 
-    ncols = 3
     nrows = int(np.ceil(n_draws / ncols))
     fig, axes = plt.subplots(nrows, ncols, figsize=(4.3 * ncols, 4.3 * nrows))
     axes = np.atleast_1d(axes).ravel()
@@ -384,8 +387,8 @@ def plot_trajectories(case_name: str, x_star: np.ndarray, d_batch: np.ndarray,
     fig.suptitle(f"{case_name}: likelihood surface and RL trajectory, "
                  f"per independent noisy draw ({n_draws} draws)")
     fig.tight_layout(rect=(0.0, 0.05, 1.0, 0.95))
-    path_out = out_dir / f"{case_name}_1_trajectories.png"
-    fig.savefig(path_out, dpi=150)
+    path_out = out_dir / f"{case_name}_1_trajectories{filename_suffix}.png"
+    fig.savefig(path_out, dpi=FIGURE_DPI)
     plt.close(fig)
     print(f"  saved {path_out}")
 
@@ -427,7 +430,7 @@ def plot_ensemble_scatter(case_name: str, x_star: np.ndarray,
     ax.legend(loc="upper right", fontsize=8, framealpha=0.9)
     fig.tight_layout()
     path = out_dir / f"{case_name}_2_ensemble_scatter.png"
-    fig.savefig(path, dpi=150)
+    fig.savefig(path, dpi=FIGURE_DPI)
     plt.close(fig)
     print(f"  saved {path}")
 
@@ -491,7 +494,7 @@ def plot_semiconvergence(case_name: str, x_star: np.ndarray,
                  f"iteration count ({n_replicates} replicate noise draws)")
     fig.tight_layout()
     path = out_dir / f"{case_name}_3_semiconvergence.png"
-    fig.savefig(path, dpi=150)
+    fig.savefig(path, dpi=FIGURE_DPI)
     plt.close(fig)
     print(f"  saved {path}")
 
