@@ -167,6 +167,26 @@ def direct_inverse(d: np.ndarray, H: np.ndarray) -> np.ndarray:
     return x[0] if single else x
 
 
+def principal_axis(points: np.ndarray):
+    """Correlation and major (largest-variance) axis of a 2D point cloud's
+    covariance ellipse, e.g. the tilt visible in the ensemble scatter plot.
+
+    Returns (mean, direction, half_length, corr):
+      mean        -- (2,) centroid of the points
+      direction   -- (2,) unit vector along the major axis
+      half_length -- scalar, sqrt of the major-axis eigenvalue (1 std dev)
+      corr        -- Pearson correlation coefficient between the two columns
+    """
+    mean = points.mean(axis=0)
+    cov = np.cov(points, rowvar=False)
+    corr = cov[0, 1] / np.sqrt(cov[0, 0] * cov[1, 1])
+    eigvals, eigvecs = np.linalg.eigh(cov)  # ascending order
+    major = np.argmax(eigvals)
+    direction = eigvecs[:, major]
+    half_length = np.sqrt(eigvals[major])
+    return mean, direction, half_length, corr
+
+
 def poisson_loglikelihood_grid(x1_grid: np.ndarray, x2_grid: np.ndarray,
                                 H: np.ndarray, d: np.ndarray) -> np.ndarray:
     """Exact Poisson log-likelihood (dropping the d! normalization constant,
@@ -243,6 +263,14 @@ def plot_ensemble_scatter(case_name: str, x_star: np.ndarray,
     ll = poisson_loglikelihood_grid(X1, X2, H, d_mean)
     ll_rel = ll - ll.max()
 
+    mean, direction, half_length, corr = principal_axis(rl_final)
+    corr = float(corr)
+    # Line segment spanning +/-3 std along the major axis, through the
+    # cloud's own centroid -- shows the tilt (correlation) the ellipse-shaped
+    # contours/scatter have from the off-diagonal cross-talk terms in H.
+    span = 3 * half_length
+    line_pts = np.stack([mean - span * direction, mean + span * direction])
+
     fig, ax = plt.subplots(figsize=(7.5, 6))
     ax.contour(X1, X2, ll_rel, levels=[-9, -4, -1], colors="gray",
                linewidths=1, linestyles="--")
@@ -250,6 +278,8 @@ def plot_ensemble_scatter(case_name: str, x_star: np.ndarray,
                color="deepskyblue", label="direct inverse (per draw)")
     ax.scatter(rl_final[:, 0], rl_final[:, 1], s=8, alpha=0.25,
                color="orange", label=f"RL estimate ({N_ITER_CONVERGED} iters, per draw)")
+    ax.plot(line_pts[:, 0], line_pts[:, 1], "-", color="black", linewidth=1.5,
+            label=f"RL cloud principal axis (ρ = {corr:.3f})", zorder=4)
     ax.plot(*x_star, "P", color="red", markersize=15, markeredgecolor="black",
             label="true x*", zorder=5)
 
@@ -354,10 +384,13 @@ def run_case(case_name: str, x_star: np.ndarray, rng: np.random.Generator, out_d
     dir_mse = dir_bias**2 + dir_var
 
     frac_negative = (all_direct < 0).any(axis=1).mean()
+    _, _, _, rl_corr = principal_axis(rl_final)
+    _, _, _, dir_corr = principal_axis(all_direct)
+    rl_corr, dir_corr = float(rl_corr), float(dir_corr)
 
     print(f"  --- at {N_ITER_CONVERGED} iterations, over {N_REPLICATES} replicates ---")
-    print(f"  RL      bias={rl_bias}, var={rl_var}, mse={rl_mse}")
-    print(f"  direct  bias={dir_bias}, var={dir_var}, mse={dir_mse}")
+    print(f"  RL      bias={rl_bias}, var={rl_var}, mse={rl_mse}, corr(x1,x2)={rl_corr:.3f}")
+    print(f"  direct  bias={dir_bias}, var={dir_var}, mse={dir_mse}, corr(x1,x2)={dir_corr:.3f}")
     print(f"  fraction of draws where H⁻¹d went negative "
           f"(non-negativity constraint forces RL to differ from the direct "
           f"inverse there): {frac_negative:.1%}")
